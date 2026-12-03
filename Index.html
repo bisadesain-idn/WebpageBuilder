@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StaticPage Builder</title>
+  <link rel="stylesheet" href="style.css" />
+  <!-- Google Fonts untuk pilihan font di editor -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Playfair+Display:wght@600;700&family=Space+Mono&display=swap" rel="stylesheet">
+</head>
+<body>
+
+  <!-- HALAMAN AWAL (START VIEW) -->
+  <section id="start-view" class="view active">
+    <div class="start-card">
+      <h1>StaticPage Builder</h1>
+      <p>Buat halaman web responsif dengan drag-and-drop dan ekspor menjadi satu file HTML siap embed.</p>
+      <div class="start-actions">
+        <button id="btn-new-page" class="btn-primary">+ Buat Halaman Baru</button>
+        <label for="file-import" class="btn-secondary">
+          Impor File HTML (.html)
+          <input type="file" id="file-import" accept=".html" hidden />
+        </label>
+      </div>
+      <p id="import-error" class="error-msg"></p>
+    </div>
+  </section>
+
+  <!-- HALAMAN EDITOR (WORKSPACE VIEW) -->
+  <section id="editor-view" class="view">
+    <!-- Top Bar ala WordPress -->
+    <header class="editor-topbar">
+      <div class="topbar-left">
+        <button id="btn-back-home" class="btn-ghost">← Awal</button>
+        <span class="doc-title">Halaman Tanpa Judul</span>
+      </div>
+      <div class="topbar-center">
+        <button class="viewport-btn active" data-mode="desktop">Desktop / Tab</button>
+        <button class="viewport-btn" data-mode="mobile">HP</button>
+      </div>
+      <div class="topbar-right">
+        <button id="btn-add-section" class="btn-outline">+ Tambah Bagian</button>
+        <button id="btn-export-html" class="btn-primary">Ekspor HTML</button>
+      </div>
+    </header>
+
+    <div class="editor-body">
+      <!-- Panel Kiri: Insert & Features Elemen -->
+      <aside class="panel-left">
+        <h3>Elemen Dasar</h3>
+        <div class="element-palette">
+          <div class="palette-item" draggable="true" data-type="text">Teks</div>
+          <div class="palette-item" draggable="true" data-type="shape">Shape</div>
+          <div class="palette-item" draggable="true" data-type="image">Image Frame</div>
+          <div class="palette-item" draggable="true" data-type="button">Tombol</div>
+        </div>
+
+        <h3>Fitur Interaktif</h3>
+        <div class="element-palette">
+          <div class="palette-item" draggable="true" data-type="carousel">Carousel Card</div>
+          <div class="palette-item" draggable="true" data-type="floating-btn">Floating Button</div>
+        </div>
+        <p class="hint">Seret elemen ke dalam kolom pada kanvas, atau klik elemen di kanvas untuk mengatur gaya.</p>
+      </aside>
+
+      <!-- Kanvas Utama (Frame) -->
+      <main class="canvas-wrapper">
+        <div id="canvas-frame" class="canvas-frame desktop"></div>
+      </main>
+
+      <!-- Panel Kanan: Page/Section Setting & Style Setting -->
+      <aside class="panel-right">
+        <div class="panel-tabs">
+          <button class="tab-btn active" data-tab="tab-page">Page & Bagian</button>
+          <button class="tab-btn" data-tab="tab-style">Style & Elemen</button>
+        </div>
+
+        <!-- Tab 1: Page & Section Setting -->
+        <div id="tab-page" class="tab-content active">
+          <div id="section-inspector" class="inspector-box">
+            <p class="muted">Klik salah satu Bagian (Section) atau Kolom pada kanvas untuk mengaturnya.</p>
+          </div>
+        </div>
+
+        <!-- Tab 2: Style & Element Setting -->
+        <div id="tab-style" class="tab-content">
+          <div id="element-inspector" class="inspector-box">
+            <p class="muted">Klik elemen di dalam kolom untuk mengatur font, warna, outline, atau link.</p>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- MODAL HASIL EKSPOR -->
+  <div id="export-modal" class="modal hidden">
+    <div class="modal-content">
+      <h3>Ekspor Single HTML</h3>
+      <p>Salin kode untuk embed atau unduh sebagai file <code>.html</code>.</p>
+      <textarea id="export-code-output" readonly></textarea>
+      <div class="modal-actions">
+        <button id="btn-copy-code" class="btn-secondary">Salin Kode</button>
+        <button id="btn-download-html" class="btn-primary">Unduh .html</button>
+        <button id="btn-close-modal" class="btn-ghost">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
