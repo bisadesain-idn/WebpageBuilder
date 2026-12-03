@@ -1,5 +1,16 @@
 const APP_SIGNATURE_SALT = "GH_STATIC_BUILDER_V1_2026";
 
+// Sinkronisasi tinggi viewport perangkat agar scroll tidak mentok
+function syncViewportHeight() {
+  const vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+  document.documentElement.style.setProperty("--app-height", `${vh}px`);
+}
+window.addEventListener("resize", syncViewportHeight);
+if (window.visualViewport) {
+  window.visualViewport.addEventListener("resize", syncViewportHeight);
+}
+syncViewportHeight();
+
 let pageState = {
   sections: [],
   floatingButtons: []
@@ -9,6 +20,27 @@ let selectedSectionId = null;
 let selectedColIndex = null;
 let selectedElementId = null;
 let viewportMode = "desktop"; // 'desktop' | 'mobile'
+
+// Skala ukuran font berdasarkan kategori teks dan jenis font
+const TEXT_CATEGORY_MULTIPLIER = {
+  h1: 2.0,
+  h2: 1.5,
+  h3: 1.25,
+  p: 1.0,
+  small: 0.82
+};
+
+const FONT_BASE_SIZE = {
+  "Inter": 16,
+  "Playfair Display": 18,
+  "Space Mono": 15
+};
+
+function computeRecommendedFontSize(category = "p", fontFamily = "Inter") {
+  const base = FONT_BASE_SIZE[fontFamily] || 16;
+  const mult = TEXT_CATEGORY_MULTIPLIER[category] || 1.0;
+  return Math.round(base * mult);
+}
 
 const uid = () => "id_" + Math.random().toString(36).substring(2, 9);
 
@@ -53,54 +85,66 @@ function initNewPage() {
 function switchView(viewId) {
   document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
   document.getElementById(viewId).classList.add("active");
+  syncViewportHeight();
 }
 
 function createElementData(type) {
+  const defaultFont = "Inter";
+  const defaultCat = "p";
   const base = {
     id: uid(),
     type,
     zIndex: 1,
-    fontFamily: "Inter",
-    fontSize: 16,
+    textCategory: defaultCat,
+    fontFamily: defaultFont,
+    fontSize: computeRecommendedFontSize(defaultCat, defaultFont),
+    fontWeight: "400",
+    fontStyle: "normal",
+    textDecoration: "none",
+    textAlign: "left",
     color: "#1e1e1e",
     bgColor: "transparent",
     borderColor: "#cccccc",
     borderWidth: 0,
     borderRadius: 4,
+    sizeMode: "fixed", // 'fixed' | 'flex'
+    flexGrow: 1,
+    width: 220,
+    height: 80,
     link: ""
   };
 
   switch (type) {
     case "text":
-      return { ...base, text: "Teks paragraf atau judul baru" };
+      return { ...base, text: "Teks paragraf atau judul baru", height: 48 };
     case "shape":
       return {
         ...base,
         bgColor: "#e8f0fe",
         borderColor: "#2271b1",
         borderWidth: 1,
-        sizeMode: "fixed", // 'fixed' | 'flex'
-        flexGrow: 1,
-        width: 220,
-        height: 160,
+        width: 240,
+        height: 170,
         shapeType: "rectangle",
         layoutDirection: "column",
         children: []
       };
     case "image":
-      return { ...base, imageUrl: "https://via.placeholder.com/300x180?text=Image+Frame", width: 200 };
+      return { ...base, imageUrl: "https://via.placeholder.com/320x180?text=Image+Frame", width: 240, height: 150 };
     case "button":
-      return { ...base, text: "Klik Di Sini", bgColor: "#2271b1", color: "#ffffff", link: "https://example.com" };
+      return { ...base, text: "Klik Di Sini", bgColor: "#2271b1", color: "#ffffff", width: 150, height: 42, link: "https://example.com" };
     case "carousel":
       return {
         ...base,
+        width: 360,
+        height: 220,
         slides: [
           { title: "Kartu 1", desc: "Deskripsi kartu pertama", img: "https://via.placeholder.com/300x160?text=Card+1" },
           { title: "Kartu 2", desc: "Deskripsi kartu kedua", img: "https://via.placeholder.com/300x160?text=Card+2" }
         ]
       };
     case "floating-btn":
-      return { ...base, zIndex: 50, text: "Chat", bgColor: "#00a32a", color: "#ffffff", position: "bottom-right", link: "https://wa.me/" };
+      return { ...base, zIndex: 50, text: "Chat", bgColor: "#00a32a", color: "#ffffff", width: 110, height: 42, position: "bottom-right", link: "https://wa.me/" };
   }
 }
 
@@ -133,7 +177,38 @@ function findSelectedElement() {
   return null;
 }
 
-// Render Kanvas Editor
+function applyTextAndSizeStyles(el, item, isFloating = false) {
+  el.style.fontFamily = `'${item.fontFamily || "Inter"}', sans-serif`;
+  el.style.fontSize = `${item.fontSize ?? 16}px`;
+  el.style.fontWeight = item.fontWeight || "400";
+  el.style.fontStyle = item.fontStyle || "normal";
+  el.style.textDecoration = item.textDecoration || "none";
+  el.style.textAlign = item.textAlign || "left";
+  el.style.color = item.color;
+  el.style.zIndex = item.zIndex ?? 1;
+  el.style.border = item.borderWidth ? `${item.borderWidth}px solid ${item.borderColor}` : "none";
+  el.style.borderRadius = item.shapeType === "circle" ? "50%" : `${item.borderRadius}px`;
+
+  if (isFloating) {
+    el.style.position = "absolute";
+    el.style.bottom = "16px";
+    el.style[item.position === "bottom-left" ? "left" : "right"] = "16px";
+    el.style.background = item.bgColor;
+    el.style.padding = "10px 16px";
+    return;
+  }
+
+  if ((item.sizeMode || "fixed") === "flex") {
+    el.style.flex = `${item.flexGrow ?? 1} 1 auto`;
+    if (item.width) el.style.minWidth = `${item.width}px`;
+    if (item.height) el.style.minHeight = `${item.height}px`;
+  } else {
+    el.style.flex = "none";
+    if (item.width) el.style.width = `${item.width}px`;
+    if (item.height) el.style.height = `${item.height}px`;
+  }
+}
+
 function renderCanvas() {
   const frame = document.getElementById("canvas-frame");
   frame.className = `canvas-frame ${viewportMode}`;
@@ -218,20 +293,7 @@ function renderCanvas() {
 function renderElementPreview(item, isFloating = false) {
   const wrap = document.createElement("div");
   wrap.className = `builder-el ${item.type === "shape" ? "builder-shape-container" : ""} ${item.id === selectedElementId ? "selected-el" : ""}`;
-  wrap.style.fontFamily = item.fontFamily;
-  wrap.style.fontSize = `${item.fontSize}px`;
-  wrap.style.color = item.color;
-  wrap.style.zIndex = item.zIndex ?? 1;
-  wrap.style.border = item.borderWidth ? `${item.borderWidth}px solid ${item.borderColor}` : "none";
-  wrap.style.borderRadius = item.shapeType === "circle" ? "50%" : `${item.borderRadius}px`;
-
-  if (isFloating) {
-    wrap.style.position = "absolute";
-    wrap.style.bottom = "16px";
-    wrap.style[item.position === "bottom-left" ? "left" : "right"] = "16px";
-    wrap.style.background = item.bgColor;
-    wrap.style.padding = "10px 16px";
-  }
+  applyTextAndSizeStyles(wrap, item, isFloating);
 
   wrap.onclick = (e) => {
     e.stopPropagation();
@@ -250,23 +312,10 @@ function renderElementPreview(item, isFloating = false) {
     wrap.style.flexDirection = dir === "wrap" ? "row" : dir;
     wrap.style.flexWrap = dir === "wrap" ? "wrap" : "nowrap";
 
-    if ((item.sizeMode || "fixed") === "flex") {
-      wrap.style.flex = `${item.flexGrow ?? 1} 1 auto`;
-      wrap.style.width = "auto";
-      wrap.style.height = "auto";
-      wrap.style.minWidth = `${item.width || 120}px`;
-      wrap.style.minHeight = `${item.height || 100}px`;
-    } else {
-      wrap.style.flex = "none";
-      wrap.style.width = `${item.width}px`;
-      wrap.style.height = `${item.height}px`;
-      wrap.style.minWidth = `${item.width}px`;
-      wrap.style.minHeight = `${item.height}px`;
-    }
-
+    // Jumlah elemen di dalam shape tak terbatas (text, image, shape, button, carousel)
     wrap.ondragover = (e) => {
       const type = e.dataTransfer.getData("element-type");
-      if (["text", "image", "shape"].includes(type)) {
+      if (type && type !== "floating-btn") {
         e.preventDefault();
         e.stopPropagation();
         wrap.classList.add("drag-over");
@@ -281,12 +330,12 @@ function renderElementPreview(item, isFloating = false) {
       e.stopPropagation();
       wrap.classList.remove("drag-over");
       const type = e.dataTransfer.getData("element-type");
-      if (!["text", "image", "shape"].includes(type)) return;
+      if (!type || type === "floating-btn") return;
       item.children = item.children || [];
       const childEl = createElementData(type);
       if (type === "shape") {
-        childEl.width = 120;
-        childEl.height = 90;
+        childEl.width = 130;
+        childEl.height = 95;
       }
       item.children.push(childEl);
       selectedElementId = childEl.id;
@@ -302,15 +351,18 @@ function renderElementPreview(item, isFloating = false) {
   } else if (item.type === "image") {
     const img = document.createElement("img");
     img.src = item.imageUrl;
-    img.style.width = item.width ? `${item.width}px` : "100%";
-    img.style.maxWidth = "100%";
+    img.style.width = "100%";
+    img.style.height = "100%";
+    img.style.objectFit = "cover";
     img.style.display = "block";
     img.style.borderRadius = `${item.borderRadius}px`;
     wrap.appendChild(img);
   } else if (item.type === "button" || item.type === "floating-btn") {
     wrap.style.background = item.bgColor;
     wrap.style.padding = "8px 14px";
-    wrap.style.display = "inline-block";
+    wrap.style.display = "inline-flex";
+    wrap.style.alignItems = "center";
+    wrap.style.justifyContent = "center";
     wrap.textContent = item.text;
   } else if (item.type === "carousel") {
     wrap.style.display = "flex";
@@ -328,13 +380,13 @@ function renderElementPreview(item, isFloating = false) {
 
   const layerTag = document.createElement("span");
   layerTag.className = "layer-tag";
-  layerTag.textContent = `z:${item.zIndex ?? 1}`;
+  const countInfo = item.type === "shape" ? ` · isi:${(item.children || []).length}` : "";
+  layerTag.textContent = `z:${item.zIndex ?? 1}${countInfo}`;
   wrap.appendChild(layerTag);
 
   return wrap;
 }
 
-// Render Panel Inspektor Kanan
 function renderInspectors() {
   const secBox = document.getElementById("section-inspector");
   const sec = pageState.sections.find(s => s.id === selectedSectionId);
@@ -408,11 +460,15 @@ function renderElementInspector() {
   const elBox = document.getElementById("element-inspector");
   const found = findSelectedElement();
   if (!found) {
-    elBox.innerHTML = `<p class="muted">Klik elemen di kanvas untuk mengedit gaya, ukuran, layer, atau link.</p>`;
+    elBox.innerHTML = `<p class="muted">Klik elemen di kanvas untuk mengedit ukuran, teks, format, layer, atau link.</p>`;
     return;
   }
 
   const { item, list } = found;
+  const isBold = item.fontWeight === "700";
+  const isItalic = item.fontStyle === "italic";
+  const isUnderline = item.textDecoration === "underline";
+
   elBox.innerHTML = `
     <div class="field-group">
       <label>Layer (Z-Index)</label>
@@ -422,12 +478,25 @@ function renderElementInspector() {
         <button type="button" id="btn-layer-up" class="btn-secondary btn-sm">+ Naik</button>
       </div>
     </div>
+
     ${item.text !== undefined ? `
       <div class="field-group"><label>Teks</label><input type="text" id="el-text" value="${item.text}"></div>
+      <div class="field-group">
+        <label>Kategori Teks</label>
+        <select id="el-text-cat">
+          <option value="h1" ${(item.textCategory || "p") === "h1" ? "selected" : ""}>H1 (Judul Utama)</option>
+          <option value="h2" ${item.textCategory === "h2" ? "selected" : ""}>H2 (Subjudul)</option>
+          <option value="h3" ${item.textCategory === "h3" ? "selected" : ""}>H3 (Heading Kecil)</option>
+          <option value="p" ${item.textCategory === "p" ? "selected" : ""}>Paragraf</option>
+          <option value="small" ${item.textCategory === "small" ? "selected" : ""}>Caption / Kecil</option>
+        </select>
+      </div>
     ` : ""}
+
     ${item.imageUrl !== undefined ? `
       <div class="field-group"><label>URL Gambar</label><input type="url" id="el-img" value="${item.imageUrl}"></div>
     ` : ""}
+
     ${item.shapeType !== undefined ? `
       <div class="field-group">
         <label>Bentuk Shape</label>
@@ -437,25 +506,7 @@ function renderElementInspector() {
         </select>
       </div>
       <div class="field-group">
-        <label>Mode Ukuran Shape</label>
-        <select id="el-size-mode">
-          <option value="fixed" ${(item.sizeMode || "fixed") === "fixed" ? "selected" : ""}>Fixed (Ukuran Tetap px)</option>
-          <option value="flex" ${item.sizeMode === "flex" ? "selected" : ""}>Flex (Fleksibel Mengikuti Kontainer)</option>
-        </select>
-      </div>
-      ${item.sizeMode === "flex" ? `
-        <div class="field-group">
-          <label>Flex Grow (Rasio Fleksibel)</label>
-          <input type="number" min="1" max="12" id="el-flex-grow" value="${item.flexGrow ?? 1}">
-        </div>
-        <div class="field-group"><label>Lebar Minimum (px)</label><input type="number" min="0" id="el-shape-w" value="${item.width}"></div>
-        <div class="field-group"><label>Tinggi Minimum (px)</label><input type="number" min="0" id="el-shape-h" value="${item.height}"></div>
-      ` : `
-        <div class="field-group"><label>Lebar Fixed (px)</label><input type="number" min="20" id="el-shape-w" value="${item.width}"></div>
-        <div class="field-group"><label>Tinggi Fixed (px)</label><input type="number" min="20" id="el-shape-h" value="${item.height}"></div>
-      `}
-      <div class="field-group">
-        <label>Susunan Isi di Dalam Shape</label>
+        <label>Susunan Isi di Dalam Shape (${(item.children || []).length} elemen)</label>
         <select id="el-shape-dir">
           <option value="column" ${(item.layoutDirection || "column") === "column" ? "selected" : ""}>Ke Bawah</option>
           <option value="row" ${item.layoutDirection === "row" ? "selected" : ""}>Ke Samping</option>
@@ -463,14 +514,59 @@ function renderElementInspector() {
         </select>
       </div>
     ` : ""}
+
+    <!-- Pengaturan Ukuran Tersedia untuk Semua Elemen -->
     <div class="field-group">
-      <label>Font</label>
+      <label>Mode Ukuran Elemen</label>
+      <select id="el-size-mode">
+        <option value="fixed" ${(item.sizeMode || "fixed") === "fixed" ? "selected" : ""}>Fixed (Ukuran Tetap px)</option>
+        <option value="flex" ${item.sizeMode === "flex" ? "selected" : ""}>Flex (Fleksibel)</option>
+      </select>
+    </div>
+    ${item.sizeMode === "flex" ? `
+      <div class="field-group">
+        <label>Flex Grow</label>
+        <input type="number" min="1" max="12" id="el-flex-grow" value="${item.flexGrow ?? 1}">
+      </div>
+    ` : ""}
+    <div class="field-group">
+      <label>${item.sizeMode === "flex" ? "Lebar Minimum (px)" : "Lebar (px)"}</label>
+      <input type="number" min="20" id="el-width" value="${item.width ?? 200}">
+    </div>
+    <div class="field-group">
+      <label>${item.sizeMode === "flex" ? "Tinggi Minimum (px)" : "Tinggi (px)"}</label>
+      <input type="number" min="20" id="el-height" value="${item.height ?? 60}">
+    </div>
+
+    <!-- Font & Ukuran Font (otomatis ikut font + kategori, tetap bisa diatur manual) -->
+    <div class="field-group">
+      <label>Jenis Font</label>
       <select id="el-font">
         <option value="Inter" ${item.fontFamily === "Inter" ? "selected" : ""}>Inter</option>
         <option value="Playfair Display" ${item.fontFamily === "Playfair Display" ? "selected" : ""}>Playfair Display</option>
         <option value="Space Mono" ${item.fontFamily === "Space Mono" ? "selected" : ""}>Space Mono</option>
       </select>
     </div>
+    <div class="field-group">
+      <label>Ukuran Font (px)</label>
+      <input type="number" min="8" max="140" id="el-fontsize" value="${item.fontSize ?? 16}">
+    </div>
+
+    <!-- Format Teks -->
+    <div class="field-group">
+      <label>Format Teks</label>
+      <div class="format-row">
+        <button type="button" id="btn-fmt-bold" class="btn-secondary btn-sm btn-toggle ${isBold ? "active" : ""}"><strong>B</strong></button>
+        <button type="button" id="btn-fmt-italic" class="btn-secondary btn-sm btn-toggle ${isItalic ? "active" : ""}"><em>I</em></button>
+        <button type="button" id="btn-fmt-underline" class="btn-secondary btn-sm btn-toggle ${isUnderline ? "active" : ""}"><u>U</u></button>
+        <select id="el-align" style="width:auto;flex:1">
+          <option value="left" ${(item.textAlign || "left") === "left" ? "selected" : ""}>Rata Kiri</option>
+          <option value="center" ${item.textAlign === "center" ? "selected" : ""}>Rata Tengah</option>
+          <option value="right" ${item.textAlign === "right" ? "selected" : ""}>Rata Kanan</option>
+        </select>
+      </div>
+    </div>
+
     <div class="field-group"><label>Warna Dasar / Background</label><input type="color" id="el-bg" value="${item.bgColor === 'transparent' ? '#ffffff' : item.bgColor}"></div>
     <div class="field-group"><label>Warna Teks</label><input type="color" id="el-color" value="${item.color}"></div>
     <div class="field-group"><label>Warna Outline</label><input type="color" id="el-bcolor" value="${item.borderColor}"></div>
@@ -489,9 +585,26 @@ function renderElementInspector() {
   document.getElementById("btn-layer-up").onclick = () => updateZ((item.zIndex ?? 1) + 1);
   document.getElementById("el-zindex").onchange = e => updateZ(e.target.value);
 
-  if (document.getElementById("el-text")) document.getElementById("el-text").oninput = e => { item.text = e.target.value; renderCanvas(); };
-  if (document.getElementById("el-img")) document.getElementById("el-img").oninput = e => { item.imageUrl = e.target.value; renderCanvas(); };
-  if (document.getElementById("el-shape")) document.getElementById("el-shape").onchange = e => { item.shapeType = e.target.value; renderCanvas(); };
+  if (document.getElementById("el-text")) {
+    document.getElementById("el-text").oninput = e => { item.text = e.target.value; renderCanvas(); };
+  }
+  if (document.getElementById("el-text-cat")) {
+    document.getElementById("el-text-cat").onchange = e => {
+      item.textCategory = e.target.value;
+      item.fontSize = computeRecommendedFontSize(item.textCategory, item.fontFamily);
+      renderCanvas();
+      renderElementInspector();
+    };
+  }
+  if (document.getElementById("el-img")) {
+    document.getElementById("el-img").oninput = e => { item.imageUrl = e.target.value; renderCanvas(); };
+  }
+  if (document.getElementById("el-shape")) {
+    document.getElementById("el-shape").onchange = e => { item.shapeType = e.target.value; renderCanvas(); };
+  }
+  if (document.getElementById("el-shape-dir")) {
+    document.getElementById("el-shape-dir").onchange = e => { item.layoutDirection = e.target.value; renderCanvas(); };
+  }
   if (document.getElementById("el-size-mode")) {
     document.getElementById("el-size-mode").onchange = e => {
       item.sizeMode = e.target.value;
@@ -505,10 +618,40 @@ function renderElementInspector() {
       renderCanvas();
     };
   }
-  if (document.getElementById("el-shape-dir")) document.getElementById("el-shape-dir").onchange = e => { item.layoutDirection = e.target.value; renderCanvas(); };
-  if (document.getElementById("el-shape-w")) document.getElementById("el-shape-w").oninput = e => { item.width = Number(e.target.value); renderCanvas(); };
-  if (document.getElementById("el-shape-h")) document.getElementById("el-shape-h").oninput = e => { item.height = Number(e.target.value); renderCanvas(); };
-  document.getElementById("el-font").onchange = e => { item.fontFamily = e.target.value; renderCanvas(); };
+  document.getElementById("el-width").oninput = e => { item.width = Number(e.target.value) || 20; renderCanvas(); };
+  document.getElementById("el-height").oninput = e => { item.height = Number(e.target.value) || 20; renderCanvas(); };
+
+  document.getElementById("el-font").onchange = e => {
+    item.fontFamily = e.target.value;
+    item.fontSize = computeRecommendedFontSize(item.textCategory || "p", item.fontFamily);
+    renderCanvas();
+    renderElementInspector();
+  };
+  document.getElementById("el-fontsize").oninput = e => {
+    item.fontSize = Number(e.target.value) || 12;
+    renderCanvas();
+  };
+
+  document.getElementById("btn-fmt-bold").onclick = () => {
+    item.fontWeight = item.fontWeight === "700" ? "400" : "700";
+    renderCanvas();
+    renderElementInspector();
+  };
+  document.getElementById("btn-fmt-italic").onclick = () => {
+    item.fontStyle = item.fontStyle === "italic" ? "normal" : "italic";
+    renderCanvas();
+    renderElementInspector();
+  };
+  document.getElementById("btn-fmt-underline").onclick = () => {
+    item.textDecoration = item.textDecoration === "underline" ? "none" : "underline";
+    renderCanvas();
+    renderElementInspector();
+  };
+  document.getElementById("el-align").onchange = e => {
+    item.textAlign = e.target.value;
+    renderCanvas();
+  };
+
   document.getElementById("el-bg").oninput = e => { item.bgColor = e.target.value; renderCanvas(); };
   document.getElementById("el-color").oninput = e => { item.color = e.target.value; renderCanvas(); };
   document.getElementById("el-bcolor").oninput = e => { item.borderColor = e.target.value; renderCanvas(); };
@@ -552,11 +695,10 @@ function formatHTML(html) {
   }).filter(Boolean).join("\n");
 }
 
-// EKSPOR SINGLE HTML RAPI & TERVALIDASI
 async function generateExportHTML() {
   const rawState = JSON.stringify(pageState);
   const signature = await computeSignature(rawState);
-  const metaPayload = JSON.stringify({ signature, version: "1.2", state: pageState }, null, 2);
+  const metaPayload = JSON.stringify({ signature, version: "1.3", state: pageState }, null, 2);
 
   let cssRules = [
     "* { box-sizing: border-box; margin: 0; padding: 0; }",
@@ -588,7 +730,7 @@ async function generateExportHTML() {
 
   pageState.floatingButtons.forEach(fb => {
     const side = fb.position === "bottom-left" ? "left:20px" : "right:20px";
-    bodyHTML += `<a href="${fb.link || "#"}" class="sp-float" style="${side};z-index:${fb.zIndex ?? 50};background:${fb.bgColor};color:${fb.color};border-radius:${fb.borderRadius}px;font-family:'${fb.fontFamily}',sans-serif">${fb.text}</a>`;
+    bodyHTML += `<a href="${fb.link || "#"}" class="sp-float" style="${side};z-index:${fb.zIndex ?? 50};background:${fb.bgColor};color:${fb.color};border-radius:${fb.borderRadius}px;font-family:'${fb.fontFamily}',sans-serif;font-weight:${fb.fontWeight || 600};font-style:${fb.fontStyle || "normal"};text-decoration:${fb.textDecoration || "none"}">${fb.text}</a>`;
   });
 
   const rawHTML = `<!DOCTYPE html>
@@ -596,7 +738,7 @@ async function generateExportHTML() {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Playfair+Display:wght@600;700&family=Space+Mono&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
 <style>
 ${cssRules.join("\n")}
 </style>
@@ -613,26 +755,28 @@ ${metaPayload}
 }
 
 function renderExportElement(item) {
-  const baseStyle = `position:relative;z-index:${item.zIndex ?? 1};font-family:'${item.fontFamily}',sans-serif;font-size:${item.fontSize}px;color:${item.color};border:${item.borderWidth}px solid ${item.borderColor};border-radius:${item.borderRadius}px;`;
+  const sizeCss = (item.sizeMode || "fixed") === "flex"
+    ? `flex:${item.flexGrow ?? 1} 1 auto;${item.width ? `min-width:${item.width}px;` : ""}${item.height ? `min-height:${item.height}px;` : ""}`
+    : `flex:none;${item.width ? `width:${item.width}px;` : ""}${item.height ? `height:${item.height}px;` : ""}`;
+
+  const baseStyle = `position:relative;z-index:${item.zIndex ?? 1};${sizeCss}font-family:'${item.fontFamily || "Inter"}',sans-serif;font-size:${item.fontSize ?? 16}px;font-weight:${item.fontWeight || 400};font-style:${item.fontStyle || "normal"};text-decoration:${item.textDecoration || "none"};text-align:${item.textAlign || "left"};color:${item.color};border:${item.borderWidth}px solid ${item.borderColor};border-radius:${item.borderRadius}px;`;
   let inner = "";
 
   if (item.type === "text") {
-    inner = `<div style="${baseStyle}background:${item.bgColor}">${item.text}</div>`;
+    const tagMap = { h1: "h1", h2: "h2", h3: "h3", p: "p", small: "small" };
+    const tag = tagMap[item.textCategory] || "div";
+    inner = `<${tag} style="${baseStyle}background:${item.bgColor}">${item.text}</${tag}>`;
   } else if (item.type === "shape") {
     const rad = item.shapeType === "circle" ? "50%" : `${item.borderRadius}px`;
     const dir = item.layoutDirection || "column";
     const flexDir = dir === "wrap" ? "row" : dir;
     const flexWrap = dir === "wrap" ? "wrap" : "nowrap";
     const childrenHTML = Array.isArray(item.children) ? item.children.map(c => renderExportElement(c)).join("") : "";
-    const sizeStyle = (item.sizeMode || "fixed") === "flex"
-      ? `flex:${item.flexGrow ?? 1} 1 auto;width:auto;height:auto;min-width:${item.width || 120}px;min-height:${item.height || 100}px;`
-      : `flex:none;width:${item.width}px;height:${item.height}px;min-width:${item.width}px;min-height:${item.height}px;`;
-    inner = `<div class="sp-shape-box" style="${baseStyle}${sizeStyle}background:${item.bgColor};border-radius:${rad};flex-direction:${flexDir};flex-wrap:${flexWrap}">${childrenHTML}</div>`;
+    inner = `<div class="sp-shape-box" style="${baseStyle}background:${item.bgColor};border-radius:${rad};flex-direction:${flexDir};flex-wrap:${flexWrap}">${childrenHTML}</div>`;
   } else if (item.type === "image") {
-    const wStyle = item.width ? `width:${item.width}px;max-width:100%;` : "width:100%;";
-    inner = `<img src="${item.imageUrl}" alt="" style="${baseStyle}${wStyle}display:block">`;
+    inner = `<img src="${item.imageUrl}" alt="" style="${baseStyle}object-fit:cover;display:block">`;
   } else if (item.type === "button") {
-    inner = `<span style="${baseStyle}background:${item.bgColor};padding:10px 18px;display:inline-block">${item.text}</span>`;
+    inner = `<span style="${baseStyle}background:${item.bgColor};padding:10px 18px;display:inline-flex;align-items:center;justify-content:center">${item.text}</span>`;
   } else if (item.type === "carousel") {
     const cards = item.slides.map(s => `<div class="sp-card"><img src="${s.img}" style="width:100%;border-radius:4px"><h4>${s.title}</h4><p>${s.desc}</p></div>`).join("");
     inner = `<div class="sp-carousel">${cards}</div>`;
@@ -641,7 +785,6 @@ function renderExportElement(item) {
   return item.link ? `<a href="${item.link}" style="text-decoration:none;color:inherit">${inner}</a>` : inner;
 }
 
-// IMPOR HTML DENGAN VALIDASI KETAT
 async function handleImportFile(file) {
   const errEl = document.getElementById("import-error");
   errEl.textContent = "";
@@ -678,7 +821,6 @@ async function handleImportFile(file) {
   }
 }
 
-// EVENT LISTENERS
 function activateTab(tabId) {
   document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tabId));
   document.querySelectorAll(".tab-content").forEach(c => c.classList.toggle("active", c.id === tabId));
