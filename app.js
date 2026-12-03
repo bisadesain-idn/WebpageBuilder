@@ -79,6 +79,8 @@ function createElementData(type) {
         bgColor: "#e8f0fe",
         borderColor: "#2271b1",
         borderWidth: 1,
+        sizeMode: "fixed", // 'fixed' | 'flex'
+        flexGrow: 1,
         width: 220,
         height: 160,
         shapeType: "rectangle",
@@ -102,7 +104,6 @@ function createElementData(type) {
   }
 }
 
-// Pencarian elemen secara rekursif (termasuk di dalam shape)
 function findElementRecursive(items, targetId, parentList = null) {
   if (!Array.isArray(items)) return null;
   for (let i = 0; i < items.length; i++) {
@@ -244,14 +245,25 @@ function renderElementPreview(item, isFloating = false) {
     wrap.style.background = item.bgColor;
     wrap.textContent = item.text;
   } else if (item.type === "shape") {
-    wrap.style.minWidth = `${item.width}px`;
-    wrap.style.minHeight = `${item.height}px`;
     wrap.style.background = item.bgColor;
     const dir = item.layoutDirection || "column";
     wrap.style.flexDirection = dir === "wrap" ? "row" : dir;
     wrap.style.flexWrap = dir === "wrap" ? "wrap" : "nowrap";
 
-    // Izinkan drop elemen text, image, dan shape ke dalam shape
+    if ((item.sizeMode || "fixed") === "flex") {
+      wrap.style.flex = `${item.flexGrow ?? 1} 1 auto`;
+      wrap.style.width = "auto";
+      wrap.style.height = "auto";
+      wrap.style.minWidth = `${item.width || 120}px`;
+      wrap.style.minHeight = `${item.height || 100}px`;
+    } else {
+      wrap.style.flex = "none";
+      wrap.style.width = `${item.width}px`;
+      wrap.style.height = `${item.height}px`;
+      wrap.style.minWidth = `${item.width}px`;
+      wrap.style.minHeight = `${item.height}px`;
+    }
+
     wrap.ondragover = (e) => {
       const type = e.dataTransfer.getData("element-type");
       if (["text", "image", "shape"].includes(type)) {
@@ -396,7 +408,7 @@ function renderElementInspector() {
   const elBox = document.getElementById("element-inspector");
   const found = findSelectedElement();
   if (!found) {
-    elBox.innerHTML = `<p class="muted">Klik elemen di kanvas untuk mengedit gaya, layer, atau link.</p>`;
+    elBox.innerHTML = `<p class="muted">Klik elemen di kanvas untuk mengedit gaya, ukuran, layer, atau link.</p>`;
     return;
   }
 
@@ -425,6 +437,24 @@ function renderElementInspector() {
         </select>
       </div>
       <div class="field-group">
+        <label>Mode Ukuran Shape</label>
+        <select id="el-size-mode">
+          <option value="fixed" ${(item.sizeMode || "fixed") === "fixed" ? "selected" : ""}>Fixed (Ukuran Tetap px)</option>
+          <option value="flex" ${item.sizeMode === "flex" ? "selected" : ""}>Flex (Fleksibel Mengikuti Kontainer)</option>
+        </select>
+      </div>
+      ${item.sizeMode === "flex" ? `
+        <div class="field-group">
+          <label>Flex Grow (Rasio Fleksibel)</label>
+          <input type="number" min="1" max="12" id="el-flex-grow" value="${item.flexGrow ?? 1}">
+        </div>
+        <div class="field-group"><label>Lebar Minimum (px)</label><input type="number" min="0" id="el-shape-w" value="${item.width}"></div>
+        <div class="field-group"><label>Tinggi Minimum (px)</label><input type="number" min="0" id="el-shape-h" value="${item.height}"></div>
+      ` : `
+        <div class="field-group"><label>Lebar Fixed (px)</label><input type="number" min="20" id="el-shape-w" value="${item.width}"></div>
+        <div class="field-group"><label>Tinggi Fixed (px)</label><input type="number" min="20" id="el-shape-h" value="${item.height}"></div>
+      `}
+      <div class="field-group">
         <label>Susunan Isi di Dalam Shape</label>
         <select id="el-shape-dir">
           <option value="column" ${(item.layoutDirection || "column") === "column" ? "selected" : ""}>Ke Bawah</option>
@@ -432,8 +462,6 @@ function renderElementInspector() {
           <option value="wrap" ${item.layoutDirection === "wrap" ? "selected" : ""}>Fleksibel (Wrap)</option>
         </select>
       </div>
-      <div class="field-group"><label>Lebar Shape (px)</label><input type="number" min="40" id="el-shape-w" value="${item.width}"></div>
-      <div class="field-group"><label>Tinggi Shape (px)</label><input type="number" min="40" id="el-shape-h" value="${item.height}"></div>
     ` : ""}
     <div class="field-group">
       <label>Font</label>
@@ -464,6 +492,19 @@ function renderElementInspector() {
   if (document.getElementById("el-text")) document.getElementById("el-text").oninput = e => { item.text = e.target.value; renderCanvas(); };
   if (document.getElementById("el-img")) document.getElementById("el-img").oninput = e => { item.imageUrl = e.target.value; renderCanvas(); };
   if (document.getElementById("el-shape")) document.getElementById("el-shape").onchange = e => { item.shapeType = e.target.value; renderCanvas(); };
+  if (document.getElementById("el-size-mode")) {
+    document.getElementById("el-size-mode").onchange = e => {
+      item.sizeMode = e.target.value;
+      renderCanvas();
+      renderElementInspector();
+    };
+  }
+  if (document.getElementById("el-flex-grow")) {
+    document.getElementById("el-flex-grow").oninput = e => {
+      item.flexGrow = Math.max(1, Number(e.target.value) || 1);
+      renderCanvas();
+    };
+  }
   if (document.getElementById("el-shape-dir")) document.getElementById("el-shape-dir").onchange = e => { item.layoutDirection = e.target.value; renderCanvas(); };
   if (document.getElementById("el-shape-w")) document.getElementById("el-shape-w").oninput = e => { item.width = Number(e.target.value); renderCanvas(); };
   if (document.getElementById("el-shape-h")) document.getElementById("el-shape-h").oninput = e => { item.height = Number(e.target.value); renderCanvas(); };
@@ -483,7 +524,6 @@ function renderElementInspector() {
   };
 }
 
-// Helper format HTML agar rapi berindentasi
 function formatHTML(html) {
   const tokens = html.replace(/>\s*</g, ">\n<").split("\n");
   let indent = 0;
@@ -516,7 +556,7 @@ function formatHTML(html) {
 async function generateExportHTML() {
   const rawState = JSON.stringify(pageState);
   const signature = await computeSignature(rawState);
-  const metaPayload = JSON.stringify({ signature, version: "1.1", state: pageState }, null, 2);
+  const metaPayload = JSON.stringify({ signature, version: "1.2", state: pageState }, null, 2);
 
   let cssRules = [
     "* { box-sizing: border-box; margin: 0; padding: 0; }",
@@ -584,7 +624,10 @@ function renderExportElement(item) {
     const flexDir = dir === "wrap" ? "row" : dir;
     const flexWrap = dir === "wrap" ? "wrap" : "nowrap";
     const childrenHTML = Array.isArray(item.children) ? item.children.map(c => renderExportElement(c)).join("") : "";
-    inner = `<div class="sp-shape-box" style="${baseStyle}min-width:${item.width}px;min-height:${item.height}px;background:${item.bgColor};border-radius:${rad};flex-direction:${flexDir};flex-wrap:${flexWrap}">${childrenHTML}</div>`;
+    const sizeStyle = (item.sizeMode || "fixed") === "flex"
+      ? `flex:${item.flexGrow ?? 1} 1 auto;width:auto;height:auto;min-width:${item.width || 120}px;min-height:${item.height || 100}px;`
+      : `flex:none;width:${item.width}px;height:${item.height}px;min-width:${item.width}px;min-height:${item.height}px;`;
+    inner = `<div class="sp-shape-box" style="${baseStyle}${sizeStyle}background:${item.bgColor};border-radius:${rad};flex-direction:${flexDir};flex-wrap:${flexWrap}">${childrenHTML}</div>`;
   } else if (item.type === "image") {
     const wStyle = item.width ? `width:${item.width}px;max-width:100%;` : "width:100%;";
     inner = `<img src="${item.imageUrl}" alt="" style="${baseStyle}${wStyle}display:block">`;
