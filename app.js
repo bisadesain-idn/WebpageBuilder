@@ -1,6 +1,5 @@
 const APP_SIGNATURE_SALT = "GH_STATIC_BUILDER_V1_2026";
 
-// State Utama Halaman
 let pageState = {
   sections: [],
   floatingButtons: []
@@ -11,7 +10,6 @@ let selectedColIndex = null;
 let selectedElementId = null;
 let viewportMode = "desktop"; // 'desktop' | 'mobile'
 
-// Utilitas ID & Hash Validasi Impor
 const uid = () => "id_" + Math.random().toString(36).substring(2, 9);
 
 async function computeSignature(jsonString) {
@@ -21,11 +19,10 @@ async function computeSignature(jsonString) {
   return Array.from(new Uint8Array(hashBuffer)).map(b => b.toString(16).padStart(2, "0")).join("");
 }
 
-// Inisialisasi Halaman Baru
 function createDefaultSection(tag = "main") {
   return {
     id: uid(),
-    tag, // 'header' | 'main' | 'footer'
+    tag,
     padding: 24,
     desktopCols: 2,
     mobileCols: 1,
@@ -58,11 +55,11 @@ function switchView(viewId) {
   document.getElementById(viewId).classList.add("active");
 }
 
-// Factory Elemen Baru
 function createElementData(type) {
   const base = {
     id: uid(),
     type,
+    zIndex: 1,
     fontFamily: "Inter",
     fontSize: 16,
     color: "#1e1e1e",
@@ -77,9 +74,19 @@ function createElementData(type) {
     case "text":
       return { ...base, text: "Teks paragraf atau judul baru" };
     case "shape":
-      return { ...base, bgColor: "#2271b1", width: 100, height: 100, shapeType: "rectangle" };
+      return {
+        ...base,
+        bgColor: "#e8f0fe",
+        borderColor: "#2271b1",
+        borderWidth: 1,
+        width: 220,
+        height: 160,
+        shapeType: "rectangle",
+        layoutDirection: "column",
+        children: []
+      };
     case "image":
-      return { ...base, imageUrl: "https://via.placeholder.com/400x220?text=Image+Frame", width: "100%" };
+      return { ...base, imageUrl: "https://via.placeholder.com/300x180?text=Image+Frame", width: 200 };
     case "button":
       return { ...base, text: "Klik Di Sini", bgColor: "#2271b1", color: "#ffffff", link: "https://example.com" };
     case "carousel":
@@ -91,8 +98,38 @@ function createElementData(type) {
         ]
       };
     case "floating-btn":
-      return { ...base, text: "Chat", bgColor: "#00a32a", color: "#ffffff", position: "bottom-right", link: "https://wa.me/" };
+      return { ...base, zIndex: 50, text: "Chat", bgColor: "#00a32a", color: "#ffffff", position: "bottom-right", link: "https://wa.me/" };
   }
+}
+
+// Pencarian elemen secara rekursif (termasuk di dalam shape)
+function findElementRecursive(items, targetId, parentList = null) {
+  if (!Array.isArray(items)) return null;
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    if (item.id === targetId) {
+      return { item, list: items, index: i, parentList };
+    }
+    if (Array.isArray(item.children) && item.children.length > 0) {
+      const found = findElementRecursive(item.children, targetId, items);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+function findSelectedElement() {
+  for (const sec of pageState.sections) {
+    for (const col of sec.columns) {
+      const found = findElementRecursive(col.items, selectedElementId);
+      if (found) return found;
+    }
+  }
+  const fbIdx = pageState.floatingButtons.findIndex(i => i.id === selectedElementId);
+  if (fbIdx > -1) {
+    return { item: pageState.floatingButtons[fbIdx], list: pageState.floatingButtons, index: fbIdx };
+  }
+  return null;
 }
 
 // Render Kanvas Editor
@@ -140,11 +177,11 @@ function renderCanvas() {
         renderInspectors();
       };
 
-      // Drag & Drop Target
       colEl.ondragover = (e) => { e.preventDefault(); colEl.classList.add("drag-over"); };
       colEl.ondragleave = () => colEl.classList.remove("drag-over");
       colEl.ondrop = (e) => {
         e.preventDefault();
+        e.stopPropagation();
         colEl.classList.remove("drag-over");
         const type = e.dataTransfer.getData("element-type");
         if (!type) return;
@@ -162,8 +199,7 @@ function renderCanvas() {
       };
 
       col.items.forEach(item => {
-        const itemWrapper = renderElementPreview(item);
-        colEl.appendChild(itemWrapper);
+        colEl.appendChild(renderElementPreview(item));
       });
 
       grid.appendChild(colEl);
@@ -173,21 +209,20 @@ function renderCanvas() {
     frame.appendChild(secEl);
   });
 
-  // Render Floating Buttons di dalam frame
   pageState.floatingButtons.forEach(fb => {
-    const fbEl = renderElementPreview(fb, true);
-    frame.appendChild(fbEl);
+    frame.appendChild(renderElementPreview(fb, true));
   });
 }
 
 function renderElementPreview(item, isFloating = false) {
   const wrap = document.createElement("div");
-  wrap.className = `builder-el ${item.id === selectedElementId ? "selected-el" : ""}`;
+  wrap.className = `builder-el ${item.type === "shape" ? "builder-shape-container" : ""} ${item.id === selectedElementId ? "selected-el" : ""}`;
   wrap.style.fontFamily = item.fontFamily;
   wrap.style.fontSize = `${item.fontSize}px`;
   wrap.style.color = item.color;
+  wrap.style.zIndex = item.zIndex ?? 1;
   wrap.style.border = item.borderWidth ? `${item.borderWidth}px solid ${item.borderColor}` : "none";
-  wrap.style.borderRadius = `${item.borderRadius}px`;
+  wrap.style.borderRadius = item.shapeType === "circle" ? "50%" : `${item.borderRadius}px`;
 
   if (isFloating) {
     wrap.style.position = "absolute";
@@ -195,7 +230,6 @@ function renderElementPreview(item, isFloating = false) {
     wrap.style[item.position === "bottom-left" ? "left" : "right"] = "16px";
     wrap.style.background = item.bgColor;
     wrap.style.padding = "10px 16px";
-    wrap.style.zIndex = "20";
   }
 
   wrap.onclick = (e) => {
@@ -210,14 +244,54 @@ function renderElementPreview(item, isFloating = false) {
     wrap.style.background = item.bgColor;
     wrap.textContent = item.text;
   } else if (item.type === "shape") {
-    wrap.style.width = `${item.width}px`;
-    wrap.style.height = `${item.height}px`;
+    wrap.style.minWidth = `${item.width}px`;
+    wrap.style.minHeight = `${item.height}px`;
     wrap.style.background = item.bgColor;
-    if (item.shapeType === "circle") wrap.style.borderRadius = "50%";
+    const dir = item.layoutDirection || "column";
+    wrap.style.flexDirection = dir === "wrap" ? "row" : dir;
+    wrap.style.flexWrap = dir === "wrap" ? "wrap" : "nowrap";
+
+    // Izinkan drop elemen text, image, dan shape ke dalam shape
+    wrap.ondragover = (e) => {
+      const type = e.dataTransfer.getData("element-type");
+      if (["text", "image", "shape"].includes(type)) {
+        e.preventDefault();
+        e.stopPropagation();
+        wrap.classList.add("drag-over");
+      }
+    };
+    wrap.ondragleave = (e) => {
+      e.stopPropagation();
+      wrap.classList.remove("drag-over");
+    };
+    wrap.ondrop = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      wrap.classList.remove("drag-over");
+      const type = e.dataTransfer.getData("element-type");
+      if (!["text", "image", "shape"].includes(type)) return;
+      item.children = item.children || [];
+      const childEl = createElementData(type);
+      if (type === "shape") {
+        childEl.width = 120;
+        childEl.height = 90;
+      }
+      item.children.push(childEl);
+      selectedElementId = childEl.id;
+      renderCanvas();
+      renderInspectors();
+    };
+
+    if (Array.isArray(item.children)) {
+      item.children.forEach(child => {
+        wrap.appendChild(renderElementPreview(child));
+      });
+    }
   } else if (item.type === "image") {
     const img = document.createElement("img");
     img.src = item.imageUrl;
-    img.style.width = "100%";
+    img.style.width = item.width ? `${item.width}px` : "100%";
+    img.style.maxWidth = "100%";
     img.style.display = "block";
     img.style.borderRadius = `${item.borderRadius}px`;
     wrap.appendChild(img);
@@ -239,6 +313,11 @@ function renderElementPreview(item, isFloating = false) {
       wrap.appendChild(card);
     });
   }
+
+  const layerTag = document.createElement("span");
+  layerTag.className = "layer-tag";
+  layerTag.textContent = `z:${item.zIndex ?? 1}`;
+  wrap.appendChild(layerTag);
 
   return wrap;
 }
@@ -313,28 +392,24 @@ function renderInspectors() {
   renderElementInspector();
 }
 
-function findSelectedElement() {
-  for (const sec of pageState.sections) {
-    for (const col of sec.columns) {
-      const found = col.items.find(i => i.id === selectedElementId);
-      if (found) return { item: found, list: col.items };
-    }
-  }
-  const fb = pageState.floatingButtons.find(i => i.id === selectedElementId);
-  if (fb) return { item: fb, list: pageState.floatingButtons };
-  return null;
-}
-
 function renderElementInspector() {
   const elBox = document.getElementById("element-inspector");
   const found = findSelectedElement();
   if (!found) {
-    elBox.innerHTML = `<p class="muted">Klik elemen di kanvas untuk mengedit gaya & link.</p>`;
+    elBox.innerHTML = `<p class="muted">Klik elemen di kanvas untuk mengedit gaya, layer, atau link.</p>`;
     return;
   }
 
   const { item, list } = found;
   elBox.innerHTML = `
+    <div class="field-group">
+      <label>Layer (Z-Index)</label>
+      <div class="layer-controls">
+        <button type="button" id="btn-layer-down" class="btn-secondary btn-sm">− Turun</button>
+        <input type="number" id="el-zindex" value="${item.zIndex ?? 1}" style="width:70px;text-align:center" />
+        <button type="button" id="btn-layer-up" class="btn-secondary btn-sm">+ Naik</button>
+      </div>
+    </div>
     ${item.text !== undefined ? `
       <div class="field-group"><label>Teks</label><input type="text" id="el-text" value="${item.text}"></div>
     ` : ""}
@@ -349,6 +424,16 @@ function renderElementInspector() {
           <option value="circle" ${item.shapeType === "circle" ? "selected" : ""}>Lingkaran</option>
         </select>
       </div>
+      <div class="field-group">
+        <label>Susunan Isi di Dalam Shape</label>
+        <select id="el-shape-dir">
+          <option value="column" ${(item.layoutDirection || "column") === "column" ? "selected" : ""}>Ke Bawah</option>
+          <option value="row" ${item.layoutDirection === "row" ? "selected" : ""}>Ke Samping</option>
+          <option value="wrap" ${item.layoutDirection === "wrap" ? "selected" : ""}>Fleksibel (Wrap)</option>
+        </select>
+      </div>
+      <div class="field-group"><label>Lebar Shape (px)</label><input type="number" min="40" id="el-shape-w" value="${item.width}"></div>
+      <div class="field-group"><label>Tinggi Shape (px)</label><input type="number" min="40" id="el-shape-h" value="${item.height}"></div>
     ` : ""}
     <div class="field-group">
       <label>Font</label>
@@ -367,9 +452,21 @@ function renderElementInspector() {
     <button id="btn-del-el" class="btn-danger">Hapus Elemen</button>
   `;
 
+  const updateZ = (val) => {
+    item.zIndex = Number(val) || 1;
+    renderCanvas();
+    renderElementInspector();
+  };
+  document.getElementById("btn-layer-down").onclick = () => updateZ((item.zIndex ?? 1) - 1);
+  document.getElementById("btn-layer-up").onclick = () => updateZ((item.zIndex ?? 1) + 1);
+  document.getElementById("el-zindex").onchange = e => updateZ(e.target.value);
+
   if (document.getElementById("el-text")) document.getElementById("el-text").oninput = e => { item.text = e.target.value; renderCanvas(); };
   if (document.getElementById("el-img")) document.getElementById("el-img").oninput = e => { item.imageUrl = e.target.value; renderCanvas(); };
   if (document.getElementById("el-shape")) document.getElementById("el-shape").onchange = e => { item.shapeType = e.target.value; renderCanvas(); };
+  if (document.getElementById("el-shape-dir")) document.getElementById("el-shape-dir").onchange = e => { item.layoutDirection = e.target.value; renderCanvas(); };
+  if (document.getElementById("el-shape-w")) document.getElementById("el-shape-w").oninput = e => { item.width = Number(e.target.value); renderCanvas(); };
+  if (document.getElementById("el-shape-h")) document.getElementById("el-shape-h").oninput = e => { item.height = Number(e.target.value); renderCanvas(); };
   document.getElementById("el-font").onchange = e => { item.fontFamily = e.target.value; renderCanvas(); };
   document.getElementById("el-bg").oninput = e => { item.bgColor = e.target.value; renderCanvas(); };
   document.getElementById("el-color").oninput = e => { item.color = e.target.value; renderCanvas(); };
@@ -386,35 +483,63 @@ function renderElementInspector() {
   };
 }
 
-// EKSPOR SINGLE HTML TERVALIDASI
+// Helper format HTML agar rapi berindentasi
+function formatHTML(html) {
+  const tokens = html.replace(/>\s*</g, ">\n<").split("\n");
+  let indent = 0;
+  const voidTags = new Set(["meta", "link", "img", "input", "br", "hr"]);
+
+  return tokens.map(line => {
+    const trimmed = line.trim();
+    if (!trimmed) return "";
+    if (/^<\/[^>]+>/.test(trimmed)) {
+      indent = Math.max(0, indent - 1);
+    }
+    const pad = "  ".repeat(indent);
+    const formatted = `${pad}${trimmed}`;
+
+    const tagMatch = trimmed.match(/^<([a-zA-Z0-9-]+)[\s>]/);
+    if (
+      tagMatch &&
+      !trimmed.startsWith("</") &&
+      !trimmed.endsWith("/>") &&
+      !voidTags.has(tagMatch[1].toLowerCase()) &&
+      !trimmed.includes(`</${tagMatch[1]}>`)
+    ) {
+      indent += 1;
+    }
+    return formatted;
+  }).filter(Boolean).join("\n");
+}
+
+// EKSPOR SINGLE HTML RAPI & TERVALIDASI
 async function generateExportHTML() {
   const rawState = JSON.stringify(pageState);
   const signature = await computeSignature(rawState);
-  const metaPayload = JSON.stringify({ signature, version: "1.0", state: pageState });
+  const metaPayload = JSON.stringify({ signature, version: "1.1", state: pageState }, null, 2);
 
-  let cssRules = `
-    *{box-sizing:border-box;margin:0;padding:0}
-    body{font-family:'Inter',sans-serif;line-height:1.5}
-    .sp-grid{display:grid;gap:16px}
-    .sp-col{display:flex;gap:12px}
-    .sp-carousel{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory}
-    .sp-card{min-width:240px;border:1px solid #ddd;padding:12px;border-radius:8px;scroll-snap-align:start}
-    .sp-float{position:fixed;bottom:20px;z-index:999;padding:12px 18px;text-decoration:none;font-weight:600;box-shadow:0 4px 12px rgba(0,0,0,.15)}
-  `;
+  let cssRules = [
+    "* { box-sizing: border-box; margin: 0; padding: 0; }",
+    "body { font-family: 'Inter', sans-serif; line-height: 1.5; }",
+    ".sp-grid { display: grid; gap: 16px; }",
+    ".sp-col { display: flex; gap: 12px; }",
+    ".sp-shape-box { display: flex; gap: 8px; padding: 10px; position: relative; }",
+    ".sp-carousel { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; }",
+    ".sp-card { min-width: 240px; border: 1px solid #ddd; padding: 12px; border-radius: 8px; scroll-snap-align: start; }",
+    ".sp-float { position: fixed; bottom: 20px; z-index: 999; padding: 12px 18px; text-decoration: none; font-weight: 600; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15); }"
+  ];
 
   let bodyHTML = "";
   pageState.sections.forEach((sec, idx) => {
     const secClass = `sp-sec-${idx}`;
-    cssRules += `
-      .${secClass}{padding:${sec.padding}px}
-      .${secClass} .sp-grid{grid-template-columns:repeat(${sec.desktopCols},1fr)}
-      @media(max-width:768px){.${secClass} .sp-grid{grid-template-columns:repeat(${sec.mobileCols},1fr)}}
-    `;
+    cssRules.push(`.${secClass} { padding: ${sec.padding}px; }`);
+    cssRules.push(`.${secClass} .sp-grid { grid-template-columns: repeat(${sec.desktopCols}, 1fr); }`);
+    cssRules.push(`@media (max-width: 768px) { .${secClass} .sp-grid { grid-template-columns: repeat(${sec.mobileCols}, 1fr); } }`);
 
     const colsHTML = sec.columns.map(col => {
       const flexDir = col.direction === "wrap" ? "row" : col.direction;
       const flexWrap = col.direction === "wrap" ? "wrap" : "nowrap";
-      const itemsHTML = col.items.map(renderExportElement).join("");
+      const itemsHTML = col.items.map(item => renderExportElement(item)).join("");
       return `<div class="sp-col" style="flex-direction:${flexDir};flex-wrap:${flexWrap}">${itemsHTML}</div>`;
     }).join("");
 
@@ -423,35 +548,46 @@ async function generateExportHTML() {
 
   pageState.floatingButtons.forEach(fb => {
     const side = fb.position === "bottom-left" ? "left:20px" : "right:20px";
-    bodyHTML += `<a href="${fb.link || "#"}" class="sp-float" style="${side};background:${fb.bgColor};color:${fb.color};border-radius:${fb.borderRadius}px;font-family:'${fb.fontFamily}',sans-serif">${fb.text}</a>`;
+    bodyHTML += `<a href="${fb.link || "#"}" class="sp-float" style="${side};z-index:${fb.zIndex ?? 50};background:${fb.bgColor};color:${fb.color};border-radius:${fb.borderRadius}px;font-family:'${fb.fontFamily}',sans-serif">${fb.text}</a>`;
   });
 
-  return `<!DOCTYPE html>
+  const rawHTML = `<!DOCTYPE html>
 <html lang="id">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Playfair+Display:wght@600;700&family=Space+Mono&display=swap" rel="stylesheet">
-<style>${cssRules}</style>
+<style>
+${cssRules.join("\n")}
+</style>
 </head>
 <body>
 ${bodyHTML}
-<script type="application/json" id="gh-builder-meta">${metaPayload}</script>
+<script type="application/json" id="gh-builder-meta">
+${metaPayload}
+</script>
 </body>
 </html>`;
+
+  return formatHTML(rawHTML);
 }
 
 function renderExportElement(item) {
-  const baseStyle = `font-family:'${item.fontFamily}',sans-serif;font-size:${item.fontSize}px;color:${item.color};border:${item.borderWidth}px solid ${item.borderColor};border-radius:${item.borderRadius}px;`;
+  const baseStyle = `position:relative;z-index:${item.zIndex ?? 1};font-family:'${item.fontFamily}',sans-serif;font-size:${item.fontSize}px;color:${item.color};border:${item.borderWidth}px solid ${item.borderColor};border-radius:${item.borderRadius}px;`;
   let inner = "";
 
   if (item.type === "text") {
     inner = `<div style="${baseStyle}background:${item.bgColor}">${item.text}</div>`;
   } else if (item.type === "shape") {
     const rad = item.shapeType === "circle" ? "50%" : `${item.borderRadius}px`;
-    inner = `<div style="${baseStyle}width:${item.width}px;height:${item.height}px;background:${item.bgColor};border-radius:${rad}"></div>`;
+    const dir = item.layoutDirection || "column";
+    const flexDir = dir === "wrap" ? "row" : dir;
+    const flexWrap = dir === "wrap" ? "wrap" : "nowrap";
+    const childrenHTML = Array.isArray(item.children) ? item.children.map(c => renderExportElement(c)).join("") : "";
+    inner = `<div class="sp-shape-box" style="${baseStyle}min-width:${item.width}px;min-height:${item.height}px;background:${item.bgColor};border-radius:${rad};flex-direction:${flexDir};flex-wrap:${flexWrap}">${childrenHTML}</div>`;
   } else if (item.type === "image") {
-    inner = `<img src="${item.imageUrl}" alt="" style="${baseStyle}width:100%;display:block">`;
+    const wStyle = item.width ? `width:${item.width}px;max-width:100%;` : "width:100%;";
+    inner = `<img src="${item.imageUrl}" alt="" style="${baseStyle}${wStyle}display:block">`;
   } else if (item.type === "button") {
     inner = `<span style="${baseStyle}background:${item.bgColor};padding:10px 18px;display:inline-block">${item.text}</span>`;
   } else if (item.type === "carousel") {
@@ -477,7 +613,7 @@ async function handleImportFile(file) {
       throw new Error("File ditolak: HTML ini bukan hasil ekspor resmi dari builder ini.");
     }
 
-    const parsed = JSON.parse(metaTag.textContent);
+    const parsed = JSON.parse(metaTag.textContent.trim());
     if (!parsed.signature || !parsed.state) {
       throw new Error("File ditolak: Struktur metadata tidak valid.");
     }
