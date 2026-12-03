@@ -22,7 +22,7 @@ button, .btn-secondary { padding: 8px 14px; border-radius: 6px; border: none; cu
 .btn-danger { background: #d63638; color: #fff; margin-top: 10px; width: 100%; }
 .btn-sm { padding: 5px 10px; font-size: 12px; }
 
-/* Editor Layout (Perbaikan Scroll: min-height: 0 penting di flex) */
+/* Editor Layout (min-height: 0 agar panel bisa di-scroll) */
 #editor-view { flex-direction: column; height: 100vh; overflow: hidden; }
 .editor-topbar { height: 54px; flex-shrink: 0; background: #fff; border-bottom: 1px solid #ddd; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; }
 .topbar-center { display: flex; gap: 6px; background: #f0f0f1; padding: 4px; border-radius: 6px; }
@@ -32,7 +32,7 @@ button, .btn-secondary { padding: 8px 14px; border-radius: 6px; border: none; cu
 
 .editor-body { display: flex; flex: 1; min-height: 0; overflow: hidden; }
 .panel-left, .panel-right {
-  width: 290px;
+  width: 295px;
   flex-shrink: 0;
   background: #fff;
   padding: 16px;
@@ -69,8 +69,6 @@ button, .btn-secondary { padding: 8px 14px; border-radius: 6px; border: none; cu
 .builder-el.selected-el { outline: 2px solid #d63638; }
 
 .builder-shape-container {
-  min-width: 120px;
-  min-height: 120px;
   display: flex;
   gap: 8px;
   padding: 10px;
@@ -92,7 +90,7 @@ button, .btn-secondary { padding: 8px 14px; border-radius: 6px; border: none; cu
 .panel-tabs { display: flex; flex-shrink: 0; border-bottom: 1px solid #ddd; margin-bottom: 14px; }
 .tab-btn { flex: 1; background: none; border-radius: 0; border-bottom: 2px solid transparent; color: #555; }
 .tab-btn.active { border-bottom-color: #2271b1; color: #2271b1; }
-.tab-content { display: none; flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 24px; }
+.tab-content { display: none; flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 28px; }
 .tab-content.active { display: block; }
 .field-group { margin-bottom: 12px; }
 .field-group label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 4px; }
